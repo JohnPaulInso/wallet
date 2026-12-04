@@ -2015,11 +2015,11 @@
                     </div>
 
                 </div>
-                <!-- (2026-07-13) Moved Goals FAB outside #view-goals to fix scroll sticking; prev: inside view -->
-                <button class="goals-fab" id="goals-add-fab" onclick="GoalsView.openAddModal()">
-                    <i class="material-icons">add</i>
-                </button>
-            </div> <!-- END #view-viewport -->
+            </div> <!-- END #view-goals -->
+            <!-- (2026-07-13) Place Goals FAB as sibling after #view-goals so fixed positioning sticks; prev: inside #view-goals -->
+            <button class="goals-fab" id="goals-add-fab" onclick="GoalsView.openAddModal()">
+                <i class="material-icons">add</i>
+            </button>
 
             <!-- Goals Context Menu -->
             <div class="goals-context-menu-backdrop" id="goals-context-backdrop" onclick="GoalsView.closeContextMenu()">
@@ -18221,10 +18221,10 @@ Be direct, practical, and helpful.`;
 
                     <!-- Swipe Handle Area (includes title) -->
                     <!-- 2026-04-02: Optimized padding for Samsung S21+ / S24 top gap -->
-                    <!-- (2026-07-13) Tactile X/Done buttons & touch-safe drag handle; prev: bare elements -->
+                    <!-- (2026-07-13) Extra top padding above modal title; prev: 14px / 10px -->
                     <div id="modal-drag-handle"
-                        style="width: 100%; padding: 14px 0 12px 0; background: white; position: sticky; top: 0; z-index: 100; cursor: grab; touch-action: none; border-bottom: 1px solid #f1f5f9;">
-                        <div style="display: flex; justify-content: center; margin-bottom: 10px;">
+                        style="width: 100%; padding: 20px 0 12px 0; background: white; position: sticky; top: 0; z-index: 100; cursor: grab; touch-action: none; border-bottom: 1px solid #f1f5f9;">
+                        <div style="display: flex; justify-content: center; margin-bottom: 14px;">
                             <div style="width: 40px; height: 4px; background: #cbd5e1; border-radius: 2px;"></div>
                         </div>
                         <div style="padding: 0 16px 4px 16px;">

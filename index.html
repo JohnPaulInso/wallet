@@ -2014,13 +2014,11 @@
                         <div class="skeleton" style="height: 72px; border-radius: 18px; width: 100%;"></div>
                     </div>
 
-                    <!-- Add Goal FAB [EXACT PARITY] - 2026-04-03 -->
-                    <!-- Tab-Specific Goals FAB [ADDED BY ANTIGRAVITY - 2026-04-03] -->
-                    <button class="goals-fab" id="goals-add-fab" onclick="GoalsView.openAddModal()">
-                        <i class="material-icons">add</i>
-                    </button>
-                    <!-- END Goals FAB -->
                 </div>
+                <!-- (2026-07-13) Moved Goals FAB outside #view-goals to fix scroll sticking; prev: inside view -->
+                <button class="goals-fab" id="goals-add-fab" onclick="GoalsView.openAddModal()">
+                    <i class="material-icons">add</i>
+                </button>
             </div> <!-- END #view-viewport -->
 
             <!-- Goals Context Menu -->
@@ -8507,6 +8505,8 @@ Be direct, practical, and helpful.`;
                             window.__suspendBudgetWidgetRefresh = false;
                         }
                         refreshMonthSyncedDashboardWidgets();
+                        // (2026-07-13) Sync Groceries & Carts widget with chart month dropdown; prev: unsynced
+                        if (window.CartModule) window.CartModule.refreshDashboardWidget();
 
                         if (!skipBudgetRefresh && typeof updateTripleProgressBar === 'function') {
                             updateTripleProgressBar();
@@ -8515,6 +8515,8 @@ Be direct, practical, and helpful.`;
                         console.warn('filterChart failed, using chart fallback renderer:', error);
                         refreshDashboardChartsFallback(window.allTxns);
                         refreshMonthSyncedDashboardWidgets();
+                        // (2026-07-13) Sync Groceries & Carts widget with chart month dropdown; prev: unsynced
+                        if (window.CartModule) window.CartModule.refreshDashboardWidget();
                     }
                 };
 
@@ -12484,17 +12486,22 @@ Be direct, practical, and helpful.`;
                         cloneTxnRight.removeAttribute('data-reimb-badge');
                     }
 
-                    // Force exact positioning
+                    // (2026-07-13) Clamp clone bounds & enforce visibility/z-index; prev: occasionally invisible
+                    const safeW = rect.width > 20 ? rect.width : Math.min(window.innerWidth - 32, 390);
+                    const safeH = rect.height > 20 ? rect.height : 74;
+                    const safeTop = Math.max(12, Math.min(rect.top, window.innerHeight - safeH - 12));
+                    const safeLeft = rect.width > 20 ? rect.left : (window.innerWidth - safeW) / 2;
                     clonedItem.style.setProperty('position', 'fixed', 'important');
-                    clonedItem.style.setProperty('top', `${rect.top}px`, 'important');
-                    clonedItem.style.setProperty('left', `${rect.left}px`, 'important');
-                    clonedItem.style.setProperty('width', `${rect.width}px`, 'important');
-                    clonedItem.style.setProperty('height', `${rect.height}px`, 'important');
+                    clonedItem.style.setProperty('top', `${safeTop}px`, 'important');
+                    clonedItem.style.setProperty('left', `${safeLeft}px`, 'important');
+                    clonedItem.style.setProperty('width', `${safeW}px`, 'important');
+                    clonedItem.style.setProperty('height', `${safeH}px`, 'important');
                     clonedItem.style.setProperty('margin', '0', 'important');
-                    clonedItem.style.setProperty('z-index', '2100', 'important'); // Above blur
+                    clonedItem.style.setProperty('z-index', '2200', 'important');
                     clonedItem.style.setProperty('display', 'flex', 'important');
-
-                    clonedItem.style.visibility = 'visible';
+                    clonedItem.style.setProperty('visibility', 'visible', 'important');
+                    clonedItem.style.setProperty('opacity', '1', 'important');
+                    clonedItem.style.setProperty('content-visibility', 'visible', 'important');
                     clonedItem.onclick = closeIOSMenu;
                     // (2026-07-13) Smooth scale up at full opacity; prev: instant/fade
                     clonedItem.style.transition = 'none';
@@ -15283,13 +15290,11 @@ Be direct, practical, and helpful.`;
                     // Remove global blur to fix blurry modal content issues
                     // document.querySelector('.mobile-wrapper')?.classList.add('blur-active');
 
-                    if (window.focusFieldWithoutPageJump) {
-                        window.focusFieldWithoutPageJump('manual-amt', 300);
-                    } else {
-                        setTimeout(() => document.getElementById('manual-amt').focus(), 300);
+                    // (2026-07-13) Keep keyboard closed on modal open & attach input handlers once; prev: auto-focused & stacked listeners
+                    if (document.activeElement && typeof document.activeElement.blur === 'function') {
+                        document.activeElement.blur();
                     }
 
-                    // (2026-07-13) Attach Enter key once per input; prev: stacked on each open
                     ['manual-amt', 'manual-merchant', 'manual-note'].forEach(id => {
                         const el = document.getElementById(id);
                         if (el && !el._enterKeyAttached) {
@@ -15301,7 +15306,8 @@ Be direct, practical, and helpful.`;
                             });
                             el._enterKeyAttached = true;
                         }
-                        if (el) {
+                        if (el && !el._inputHandlersAttached) {
+                            el._inputHandlersAttached = true;
 
                             // (2026-07-13) Auto-format merchant uppercase & note title case; prev: none
                             if (id === 'manual-merchant') {
@@ -15519,6 +15525,10 @@ Be direct, practical, and helpful.`;
                     if (titleEl) titleEl.innerText = 'Edit Transaction';
 
                     renderManualCategories();
+                    // (2026-07-13) Prevent keyboard popup when opening Edit modal; prev: stale focus
+                    if (document.activeElement && typeof document.activeElement.blur === 'function') {
+                        document.activeElement.blur();
+                    }
                     const modal = document.getElementById('manual-txn-modal');
                     if (modal) {
                         modal.style.display = 'flex'; // Reset inline style from closeModals
@@ -16539,7 +16549,8 @@ Be direct, practical, and helpful.`;
                         // (2026-07-13) Register new-store-modal; prev: absent
                         'new-store-modal',
                         'groceries-carts-modal',
-                        'receipt-ocr-modal'
+                        'receipt-ocr-modal',
+                        'merchant-logos-modal'
                     ];
 
                     let targetToClose = null;
@@ -16574,9 +16585,12 @@ Be direct, practical, and helpful.`;
 
                     const el = document.getElementById(targetToClose);
                     if (el) {
+                        // (2026-07-13) Blur active input & faster close for manual modal; prev: 300ms lag
+                        if (document.activeElement && typeof document.activeElement.blur === 'function') document.activeElement.blur();
                         el.classList.add('closing');
                         if (window.NavState) window.NavState.popModalState(targetToClose);
                         clearTimeout(el._closeTimer);
+                        const closeDelay = targetToClose === 'manual-txn-modal' ? 200 : 300;
                         el._closeTimer = setTimeout(() => {
                             // CRITICAL RACE CONDITION FIX:
                             // If the modal was re-opened (has 'show' class) while this timeout was pending,
@@ -16594,7 +16608,7 @@ Be direct, practical, and helpful.`;
                             }
                             el._closeTimer = null;
                             cleanupModalState(wasModalOpen, isFromHistory);
-                        }, 300);
+                        }, closeDelay);
                     }
                 }
 
@@ -18207,21 +18221,21 @@ Be direct, practical, and helpful.`;
 
                     <!-- Swipe Handle Area (includes title) -->
                     <!-- 2026-04-02: Optimized padding for Samsung S21+ / S24 top gap -->
+                    <!-- (2026-07-13) Tactile X/Done buttons & touch-safe drag handle; prev: bare elements -->
                     <div id="modal-drag-handle"
-                        style="width: 100%; padding: calc(max(35px, env(safe-area-inset-top)) + 8px) 0 12px 0; background: white; position: sticky; top: 0; z-index: 100; cursor: grab; border-bottom: 1px solid #f1f5f9;">
-                        <div style="display: flex; justify-content: center; margin-bottom: 12px;">
+                        style="width: 100%; padding: 14px 0 12px 0; background: white; position: sticky; top: 0; z-index: 100; cursor: grab; touch-action: none; border-bottom: 1px solid #f1f5f9;">
+                        <div style="display: flex; justify-content: center; margin-bottom: 10px;">
                             <div style="width: 40px; height: 4px; background: #cbd5e1; border-radius: 2px;"></div>
                         </div>
-                        <div style="padding: 0 20px 16px 20px;">
-                            <div
-                                style="display: grid; grid-template-columns: 40px 1fr 56px; align-items: center; column-gap: 12px;">
-                                <i class="material-icons" onclick="closeModals('manual-txn-modal')"
-                                    style="width: 40px; text-align: left; color: #64748b; font-size: 28px; cursor: pointer;">close</i>
+                        <div style="padding: 0 16px 4px 16px;">
+                            <div style="display: grid; grid-template-columns: 44px 1fr 64px; align-items: center; column-gap: 8px;">
+                                <button type="button" class="modal-close-action-btn" data-modal-action="close" onclick="closeModals('manual-txn-modal')" aria-label="Close">
+                                    <i class="material-icons" style="font-size: 26px; pointer-events: none;">close</i>
+                                </button>
                                 <div id="modal-title"
-                                    style="font-weight: 800; font-size: 16.2px; color: #1e293b; text-align: center;">New
-                                    Transaction</div>
-                                <div id="done-btn"
-                                    style="width: 56px; text-align: right; font-weight: 800; font-size: 14.4px; color: #10b981; cursor: pointer; text-transform: uppercase;"
+                                    style="font-weight: 800; font-size: 16.2px; color: #1e293b; text-align: center;">New Transaction</div>
+                                <div id="done-btn" data-modal-action="done"
+                                    style="text-align: right; font-weight: 800; font-size: 14.4px; color: #10b981; cursor: pointer; text-transform: uppercase;"
                                     onclick="saveManualTxn()">Done</div>
                             </div>
                         </div>
@@ -18343,8 +18357,9 @@ Be direct, practical, and helpful.`;
                             </div>
 
                             <!-- (2026-07-13) Collapsible Items & Receipt cart card; prev: absent -->
+                            <!-- (2026-07-13) Full-width dashed Add Item/Receipt button; prev: compact inline pill -->
                             <button type="button" id="manual-cart-show-toggle" onclick="window.CartModule && window.CartModule.forceShowCard()"
-                                style="display:none;align-self:flex-start;align-items:center;gap:6px;padding:7px 12px;border-radius:12px;border:1px dashed #cbd5e1;background:#f8fafc;color:#475569;font-size:11.5px;font-weight:700;cursor:pointer;">
+                                style="display:none;width:100%;box-sizing:border-box;align-items:center;justify-content:center;gap:8px;padding:13px 16px;border-radius:16px;border:1.5px dashed #cbd5e1;background:#f8fafc;color:#475569;font-size:12.5px;font-weight:700;cursor:pointer;">
                                 <i class="material-icons" style="font-size:15px;color:#ea580c;">receipt_long</i>
                                 <span>+ Add Item List / Receipt</span>
                             </button>
@@ -18600,37 +18615,40 @@ Be direct, practical, and helpful.`;
                     let currentY = 0;
                     let isDragging = false;
 
+                    // (2026-07-13) Smooth GPU drag-to-close ignoring X/Done buttons; prev: intercepted taps
+                    let startTime = 0;
                     dragHandle.addEventListener('touchstart', (e) => {
+                        if (e.target.closest('[data-modal-action]')) return;
                         startY = e.touches[0].clientY;
+                        currentY = startY;
+                        startTime = Date.now();
                         isDragging = true;
                         dragHandle.style.cursor = 'grabbing';
-                    });
+                        modalContent.style.transition = 'none';
+                    }, { passive: true });
 
                     dragHandle.addEventListener('touchmove', (e) => {
                         if (!isDragging) return;
                         currentY = e.touches[0].clientY;
                         const diff = currentY - startY;
-
-                        // Only allow downward swipe
                         if (diff > 0) {
-                            modalContent.style.transform = `translateY(${diff}px)`;
-                            modalContent.style.transition = 'none';
+                            e.preventDefault();
+                            modalContent.style.transform = `translate3d(0, ${diff}px, 0)`;
                         }
-                    });
+                    }, { passive: false });
 
-                    dragHandle.addEventListener('touchend', (e) => {
+                    dragHandle.addEventListener('touchend', () => {
                         if (!isDragging) return;
                         isDragging = false;
                         dragHandle.style.cursor = 'grab';
-
                         const diff = currentY - startY;
-
-                        // If swiped down more than 100px, close the modal
-                        if (diff > 100) {
-                            modalContent.style.transition = 'transform 0.3s ease-out';
-                            modalContent.style.transform = 'translateY(100%)';
+                        const elapsed = Math.max(1, Date.now() - startTime);
+                        const velocity = diff / elapsed;
+                        if (diff > 80 || (diff > 30 && velocity > 0.45)) {
+                            if (document.activeElement && typeof document.activeElement.blur === 'function') document.activeElement.blur();
+                            modalContent.style.transition = 'transform 0.2s cubic-bezier(0.22, 1, 0.36, 1)';
+                            modalContent.style.transform = 'translate3d(0, 100%, 0)';
                             setTimeout(() => {
-                                // (2026-07-13) Hide before reset transform to fix flash; prev: reset before hide
                                 const overlay = document.getElementById('manual-txn-modal');
                                 if (overlay) { overlay.style.display = 'none'; overlay.classList.remove('show', 'closing'); }
                                 modalContent.style.transform = '';
@@ -18639,14 +18657,11 @@ Be direct, practical, and helpful.`;
                                 if (window.NavState) window.NavState.popModalState('manual-txn-modal');
                                 document.body.style.overflow = '';
                                 document.body.style.position = '';
-                            }, 300);
-                        } else {
-                            // Snap back
-                            modalContent.style.transition = 'transform 0.2s ease-out';
-                            modalContent.style.transform = '';
-                            setTimeout(() => {
-                                modalContent.style.transition = '';
                             }, 200);
+                        } else {
+                            modalContent.style.transition = 'transform 0.2s cubic-bezier(0.22, 1, 0.36, 1)';
+                            modalContent.style.transform = '';
+                            setTimeout(() => { modalContent.style.transition = ''; }, 200);
                         }
                     });
                 });

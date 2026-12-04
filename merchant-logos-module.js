@@ -482,12 +482,19 @@
             const modal = document.getElementById('merchant-logos-modal');
             modal.style.display = 'flex';
             modal.classList.add('show');
+            // (2026-07-13) Hook universal back button via NavState; prev: back did not close modal
+            if (window.NavState) {
+                window.NavState.pushModalState('merchant-logos-modal', () => window.MerchantLogosModule.close(true));
+            }
         },
-        close() {
-            // (2026-07-13) Flush batched logo edits once on modal close; prev: write every edit
+        close(fromPopState = false) {
+            // (2026-07-13) Flush batched logo edits & pop NavState on close; prev: no NavState pop
             flushLogosToCloudNow();
             const modal = document.getElementById('merchant-logos-modal');
             if (!modal) return;
+            if (!fromPopState && window.NavState && window.NavState.modalStack.some(m => m.id === 'merchant-logos-modal')) {
+                window.NavState.popModalState('merchant-logos-modal');
+            }
             modal.style.display = 'none';
             modal.classList.remove('show', 'closing');
         },

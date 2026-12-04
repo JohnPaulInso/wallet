@@ -599,7 +599,8 @@ export function renderHistory(txns) {
         return dateB - dateA;
     });
     
-    const visibleEntries = entries.slice(0, window.historyLimit || 4);
+    // (2026-07-13) Render top 2 months first, lazy-load rest on scroll; prev: 4 months
+    const visibleEntries = entries.slice(0, window.historyLimit || 2);
 
     visibleEntries.forEach(([month, data], index) => {
         const accordion = document.createElement('div');
@@ -754,19 +755,47 @@ export function renderHistory(txns) {
     container.innerHTML = '';
     container.appendChild(fragment);
 
-    // Load More Button
-    if (entries.length > (window.historyLimit || 4)) {
+    // (2026-07-13) Lazy-load older months via IntersectionObserver; prev: rendered 4 months eagerly
+    const effectiveLimit = window.historyLimit || 2;
+    if (entries.length > effectiveLimit) {
         const loadMoreWrap = document.createElement('div');
         loadMoreWrap.style.cssText = 'padding: 10px 0 40px; text-align: center;';
         const btn = document.createElement('button');
         btn.className = 'load-more-btn';
         btn.style.cssText = 'display: inline-flex; align-items: center; justify-content: center; gap: 8px; color: #000; font-weight: 800; font-size: 11px; letter-spacing: 0.5px; text-transform: uppercase; background: #ebf5ff; border: none; border-radius: 25px; padding: 12px 32px; cursor: pointer; transition: all 0.2s; box-shadow: 0 4px 12px rgba(29, 78, 216, 0.08);';
         btn.innerHTML = '<span>Load More</span><i class="material-icons" style="font-size: 20px;">keyboard_arrow_down</i>';
-        
-        btn.onclick = () => {
+
+        const triggerLoadMore = () => {
+            if (btn.dataset.loading === '1') return;
+            btn.dataset.loading = '1';
             btn.innerHTML = '<i class="material-icons spin" style="font-size: 20px;">sync</i>';
             btn.style.opacity = '0.7';
             btn.style.pointerEvents = 'none';
+            setTimeout(() => {
+                window.historyLimit = effectiveLimit + 2;
+                renderHistory(txns);
+            }, 60);
+        };
+        btn.onclick = triggerLoadMore;
+        loadMoreWrap.appendChild(btn);
+        container.appendChild(loadMoreWrap);
+
+        if ('IntersectionObserver' in window) {
+            const io = new IntersectionObserver((obsEntries) => {
+                if (obsEntries.some(e => e.isIntersecting)) {
+                    io.disconnect();
+                    triggerLoadMore();
+                }
+            }, { rootMargin: '240px 0px' });
+            io.observe(loadMoreWrap);
+        }
+        return;
+    }
+
+    // Legacy fallback guard (unreachable when above triggers)
+    if (false) {
+        const btn = document.createElement('button');
+        btn.onclick = () => {
             setTimeout(() => {
                 window.historyLimit = (window.historyLimit || 4) + 2;
                 renderHistory(window.allTxns);
@@ -850,7 +879,8 @@ function renderHistoryClean(txns) {
     const entries = Object.entries(groups);
     entries.sort((a, b) => new Date(b[1].items[0].date) - new Date(a[1].items[0].date));
 
-    const visibleEntries = entries.slice(0, window.historyLimit || 4);
+    // (2026-07-13) Render top 2 months first, lazy-load rest on scroll; prev: 4 months
+    const visibleEntries = entries.slice(0, window.historyLimit || 2);
 
     visibleEntries.forEach(([month, data], index) => {
         const accordion = document.createElement('div');

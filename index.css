@@ -7749,7 +7749,9 @@ body.dark-mode .accounts-save-btn { background: #f1f5f9; color: #121212; }
     opacity: 0;
     pointer-events: none;
 }
-.view-section#view-goals.active-view .goals-fab { opacity: 1; pointer-events: auto; }
+/* (2026-07-13) Support sibling #view-goals + .goals-fab so FAB stays viewport-fixed; prev: nested inside view */
+.view-section#view-goals.active-view .goals-fab,
+.view-section#view-goals.active-view + .goals-fab { opacity: 1; pointer-events: auto; }
 .goals-fab:active { transform: scale(0.92); box-shadow: 0 5px 15px rgba(0, 107, 18, 0.14); }
 .goals-fab i { font-size: 34px; max-width: none !important; }
 
@@ -11031,4 +11033,57 @@ body.dark-mode .trash-delete-btn:hover {
 #groceries-carts-widget:active {
     transform: scale(0.985) !important;
     background-color: #f8fafc !important;
+}
+/* (2026-07-13) Smooth manual modal transitions, tactile header buttons, lazy rendering & clone visibility; prev: laggy open/close */
+#manual-modal-content {
+    will-change: transform;
+    transform: translate3d(0, 0, 0);
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+#manual-txn-modal.closing #manual-modal-content {
+    transform: translate3d(0, 100%, 0);
+}
+.modal-close-action-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    border: none;
+    background: transparent;
+    color: #64748b;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 0;
+    transition: transform 0.12s ease, background-color 0.15s ease;
+    -webkit-tap-highlight-color: transparent;
+}
+.modal-close-action-btn:active {
+    transform: scale(0.88);
+    background: #f1f5f9;
+}
+#done-btn {
+    padding: 6px 10px;
+    border-radius: 10px;
+    transition: transform 0.12s ease, background-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+    -webkit-tap-highlight-color: transparent;
+}
+#done-btn:active {
+    transform: scale(0.92);
+    background: #ecfdf5;
+}
+.premium-txn.elevated-clone {
+    opacity: 1 !important;
+    visibility: visible !important;
+    content-visibility: visible !important;
+    z-index: 2200 !important;
+}
+.txn-swipe-wrapper {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 74px;
+}
+.trend-card,
+#groceries-carts-widget {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 180px;
 }

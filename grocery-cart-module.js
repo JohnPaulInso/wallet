@@ -83,15 +83,16 @@
         return /^(bpi_|txn_|sync_|mari_)/i.test(id);
     }
 
+    // (2026-07-13) Exclude shipping items from note & item count; prev: counted shipping
     function buildAutoSummaryNote() {
-        if (cartItems.length === 0) return '';
-        const names = cartItems.map(it => {
+        const nonShipItems = cartItems.filter(it => it.subCategory !== 'shipping');
+        if (nonShipItems.length === 0) return '';
+        const names = nonShipItems.map(it => {
             const short = String(it.name || '').trim().split(/\s+/).slice(0, 3).join(' ');
             return (it.qty > 1 ? `${it.qty}x ` : '') + short;
         }).filter(Boolean);
-        let summary = `${cartItems.length} item${cartItems.length > 1 ? 's' : ''}: ${names.slice(0, 2).join(', ')}`;
+        let summary = `${nonShipItems.length} item${nonShipItems.length > 1 ? 's' : ''}: ${names.slice(0, 2).join(', ')}`;
         if (names.length > 2) summary += ` +${names.length - 2}`;
-        if (cartShipping > 0) summary += ` +₱${cartShipping} ship`;
         return summary.slice(0, 64);
     }
 
@@ -137,13 +138,14 @@
         if (!listEl) return;
 
         const total = computeCartTotal();
+        // (2026-07-13) Exclude shipping from item count badge; prev: counted shipping
+        const nonShipCount = cartItems.filter(it => it.subCategory !== 'shipping').length;
         if (badgeEl) {
             if (cartItems.length === 0 && !cartOrderId && cartShipping === 0) {
                 badgeEl.textContent = 'Add items or scan receipt';
             } else {
                 const parts = [];
-                if (cartItems.length > 0) parts.push(`${cartItems.length} item${cartItems.length > 1 ? 's' : ''}`);
-                if (cartShipping > 0) parts.push(`+₱${cartShipping} ship`);
+                if (nonShipCount > 0) parts.push(`${nonShipCount} item${nonShipCount > 1 ? 's' : ''}`);
                 if (total > 0) parts.push(`₱${total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
                 badgeEl.textContent = parts.join(' • ');
             }
@@ -231,7 +233,8 @@
         const showCard = isAuto || hasData || cartForceShown;
 
         card.style.display = showCard ? 'block' : 'none';
-        if (addToggle) addToggle.style.display = showCard ? 'none' : 'inline-flex';
+        // (2026-07-13) Full-width flex display for add-item toggle; prev: inline-flex
+        if (addToggle) addToggle.style.display = showCard ? 'none' : 'flex';
         if (body) body.style.display = cartExpanded ? 'block' : 'none';
         if (chev) chev.style.transform = cartExpanded ? 'rotate(180deg)' : 'rotate(0deg)';
     }
@@ -668,16 +671,22 @@
             const pillsEl = document.getElementById('gc-widget-pills');
             if (!totalEl) return;
 
+            // (2026-07-13) Sync widget totals to #chart-filter month dropdown; prev: hardcoded current month
             const pool = getAllTxnsPool();
+            const filterVal = document.getElementById('chart-filter')?.value || 'this_month';
             const now = new Date();
-            const curMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+            const fallbackMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
             const totals = {};
             SUB_CATEGORIES.forEach(s => { totals[s.id] = 0; });
             let pendingDeliveries = 0;
 
             pool.forEach(t => {
                 if ((t.orderId || t.deliveryDate) && t.deliveryStatus !== 'delivered') pendingDeliveries++;
-                if (!Array.isArray(t.items) || !String(t.date || '').startsWith(curMonth)) return;
+                if (!Array.isArray(t.items) || t.items.length === 0) return;
+                const inPeriod = typeof window.checkPeriod === 'function'
+                    ? window.checkPeriod(t, filterVal, 0)
+                    : (filterVal === 'all' || String(t.date || '').startsWith(/^\d{4}-\d{2}$/.test(filterVal) ? filterVal : fallbackMonth));
+                if (!inPeriod) return;
                 t.items.forEach(it => {
                     const sub = totals[it.subCategory] !== undefined ? it.subCategory : 'other';
                     totals[sub] += (Number(it.qty) || 1) * (Number(it.unitPrice) || 0);
@@ -713,18 +722,39 @@
             const modal = document.getElementById('groceries-carts-modal');
             if (!modal) return;
             const monthSel = document.getElementById('gc-month-filter');
-            if (monthSel && monthSel.options.length <= 1) {
+            if (monthSel) {
+                if (monthSel.options.length <= 1) {
+                    const now = new Date();
+                    for (let i = 0; i < 6; i++) {
+                        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+                        const val = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+                        const label = d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+                        const opt = document.createElement('option');
+                        opt.value = val;
+                        opt.textContent = label;
+                        monthSel.appendChild(opt);
+                    }
+                }
+                // (2026-07-13) Sync modal month dropdown with dashboard #chart-filter; prev: always current month
+                const dashVal = document.getElementById('chart-filter')?.value || 'this_month';
                 const now = new Date();
-                for (let i = 0; i < 6; i++) {
-                    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-                    const val = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-                    const label = d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+                let targetMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+                if (dashVal === 'last_month') {
+                    const lm = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+                    targetMonth = `${lm.getFullYear()}-${String(lm.getMonth() + 1).padStart(2, '0')}`;
+                } else if (/^\d{4}-\d{2}$/.test(dashVal)) {
+                    targetMonth = dashVal;
+                } else if (dashVal === 'all') {
+                    targetMonth = 'all';
+                }
+                if (!Array.from(monthSel.options).some(o => o.value === targetMonth) && /^\d{4}-\d{2}$/.test(targetMonth)) {
+                    const [yy, mm] = targetMonth.split('-').map(Number);
                     const opt = document.createElement('option');
-                    opt.value = val;
-                    opt.textContent = label;
+                    opt.value = targetMonth;
+                    opt.textContent = new Date(yy, mm - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
                     monthSel.appendChild(opt);
                 }
-                monthSel.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+                monthSel.value = targetMonth;
             }
             modal.style.display = 'flex';
             modal.classList.add('show');
